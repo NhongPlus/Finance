@@ -1,15 +1,11 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { useFinance } from '../context/FinanceContext';
-import { currencySymbol, formatMoney } from '../lib/finance';
+import { formatMoney } from '../lib/finance';
 
 export function IncomeExpenseChart({
   data,
 }: {
   data: { label: string; income: number; expense: number }[];
 }) {
-  const { settings } = useFinance();
-  const symbol = currencySymbol(settings.currency);
-
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart data={data} barGap={4} barCategoryGap="28%">
@@ -19,13 +15,13 @@ export function IncomeExpenseChart({
           tick={{ fill: '#98a2b3', fontSize: 12 }}
           axisLine={false}
           tickLine={false}
-          width={48}
-          tickFormatter={(value: number) => (value >= 1000 ? `${symbol}${Math.round(value / 1000)}k` : `${symbol}${value}`)}
+          width={56}
+          tickFormatter={(value: number) => (value >= 1_000_000 ? `${Math.round(value / 1_000_000)}M` : `${Math.round(value / 1000)}k`)}
         />
         <Tooltip
           cursor={{ fill: 'rgba(79, 70, 229, 0.04)' }}
           formatter={(value, name) => [
-            formatMoney(typeof value === 'number' ? value : Number(value), settings.currency),
+            formatMoney(typeof value === 'number' ? value : Number(value)),
             name === 'income' ? 'Income' : 'Expenses',
           ]}
           contentStyle={{

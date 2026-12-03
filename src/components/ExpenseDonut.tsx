@@ -1,6 +1,5 @@
 import { Box, Text } from '@mantine/core';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { useFinance } from '../context/FinanceContext';
 import { formatMoney } from '../lib/finance';
 
 export function ExpenseDonut({
@@ -10,7 +9,6 @@ export function ExpenseDonut({
   slices: { name: string; value: number; color: string }[];
   total: number;
 }) {
-  const { settings } = useFinance();
   return (
     <Box pos="relative" h={240}>
       <ResponsiveContainer width="100%" height="100%">
@@ -21,7 +19,7 @@ export function ExpenseDonut({
             ))}
           </Pie>
           <Tooltip
-            formatter={(value) => formatMoney(typeof value === 'number' ? value : Number(value), settings.currency)}
+            formatter={(value) => formatMoney(typeof value === 'number' ? value : Number(value))}
             contentStyle={{
               border: '1px solid #e7ebf3',
               borderRadius: 12,
@@ -36,7 +34,7 @@ export function ExpenseDonut({
           Spent
         </Text>
         <Text fw={700} ta="center" fz={15}>
-          {formatMoney(total, settings.currency)}
+          {formatMoney(total)}
         </Text>
       </Box>
     </Box>

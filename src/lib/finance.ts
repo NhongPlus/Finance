@@ -1,34 +1,33 @@
-import type { CurrencyCode, Transaction, TransactionType, Wallet, WalletType } from '../types';
-
-export type Period = 'month' | 'last' | 'quarter' | 'all';
-
-export function roundMoney(value: number) {
-  return Math.round(value * 100) / 100;
+export interface MonthKey {
+  year: number;
+  month: number; // 1-12
 }
 
-export function uid(prefix: string) {
-  return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
-}
+export const CHART_COLORS = [
+  '#4f46e5',
+  '#0f766e',
+  '#d97706',
+  '#e11d48',
+  '#0284c7',
+  '#7c3aed',
+  '#059669',
+  '#db2777',
+  '#ea580c',
+  '#334155',
+];
 
-export function currencySymbol(currency: CurrencyCode) {
-  const part = new Intl.NumberFormat('en-US', { style: 'currency', currency })
-    .formatToParts(0)
-    .find((item) => item.type === 'currency');
-  return part?.value ?? '$';
-}
-
-export function formatMoney(value: number, currency: CurrencyCode) {
-  return new Intl.NumberFormat('en-US', {
+// Backend không lưu tiền tệ, toàn bộ số tiền hiển thị theo VND.
+export function formatMoney(value: number) {
+  return new Intl.NumberFormat('vi-VN', {
     style: 'currency',
-    currency,
-    minimumFractionDigits: currency === 'VND' ? 0 : 2,
-    maximumFractionDigits: currency === 'VND' ? 0 : 2,
+    currency: 'VND',
+    maximumFractionDigits: 0,
   }).format(value);
 }
 
-export function formatSignedMoney(value: number, currency: CurrencyCode, type: TransactionType) {
-  const amount = formatMoney(value, currency);
-  return type === 'income' ? `+${amount}` : `−${amount}`;
+export function formatSignedMoney(value: number, type: 0 | 1) {
+  const amount = formatMoney(value);
+  return type === 1 ? `+${amount}` : `−${amount}`;
 }
 
 export function formatPercent(value: number) {
@@ -36,85 +35,47 @@ export function formatPercent(value: number) {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-export function currentMonth(anchor = new Date()) {
-  return `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}`;
-}
-
-export function todayISO(anchor = new Date()) {
-  return `${anchor.getFullYear()}-${String(anchor.getMonth() + 1).padStart(2, '0')}-${String(anchor.getDate()).padStart(2, '0')}`;
-}
-
-export function shiftMonth(month: string, delta: number) {
-  const [year, monthIndex] = month.split('-').map(Number);
-  const date = new Date(year, monthIndex - 1 + delta, 1);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
-
-export function formatMonth(month: string) {
-  const [year, monthIndex] = month.split('-').map(Number);
-  return new Date(year, monthIndex - 1, 1).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-}
-
-export function formatShortMonth(month: string) {
-  const [year, monthIndex] = month.split('-').map(Number);
-  return new Date(year, monthIndex - 1, 1).toLocaleDateString('en-US', { month: 'short' });
-}
-
 export function formatDate(iso: string) {
-  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+  return new Date(iso).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
 }
 
-export function recentMonths(count: number, anchor = new Date()) {
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(anchor.getFullYear(), anchor.getMonth() - (count - 1 - index), 1);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    return {
-      key,
-      label: date.toLocaleDateString('en-US', { month: 'short' }),
-    };
+export function currentMonthKey(anchor = new Date()): MonthKey {
+  return { year: anchor.getFullYear(), month: anchor.getMonth() + 1 };
+}
+
+export function shiftMonth(key: MonthKey, delta: number): MonthKey {
+  const date = new Date(key.year, key.month - 1 + delta, 1);
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+}
+
+export function monthLabel(key: MonthKey) {
+  return new Date(key.year, key.month - 1, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
   });
 }
 
-export function inPeriod(date: string, period: Period, month: string) {
-  if (period === 'all') return true;
-  if (period === 'month') return date.startsWith(month);
-  if (period === 'last') return date.startsWith(shiftMonth(month, -1));
-  const start = shiftMonth(month, -2);
-  return date >= `${start}-01` && date <= `${month}-31`;
+export function monthShortLabel(key: MonthKey) {
+  return new Date(key.year, key.month - 1, 1).toLocaleDateString('en-US', { month: 'short' });
 }
 
-export function totalsForMonth(transactions: Transaction[], month: string) {
-  return transactions.reduce(
-    (totals, transaction) => {
-      if (!transaction.date.startsWith(month)) return totals;
-      totals[transaction.type] = roundMoney(totals[transaction.type] + transaction.amount);
-      return totals;
-    },
-    { income: 0, expense: 0 },
-  );
+// Khoảng ngày của cả tháng, dùng cho bộ lọc (endDate bao gồm cả ngày cuối).
+export function monthRange(key: MonthKey) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const lastDay = new Date(key.year, key.month, 0).getDate();
+  return {
+    startDate: `${key.year}-${pad(key.month)}-01`,
+    endDate: `${key.year}-${pad(key.month)}-${pad(lastDay)}`,
+  };
 }
 
 export function percentChange(current: number, previous: number) {
   if (previous === 0) return current === 0 ? 0 : 100;
   return ((current - previous) / Math.abs(previous)) * 100;
-}
-
-export function spentInCategory(transactions: Transaction[], categoryId: string, month: string) {
-  return roundMoney(
-    transactions.reduce((sum, transaction) => {
-      if (transaction.categoryId !== categoryId || transaction.type !== 'expense') return sum;
-      if (!transaction.date.startsWith(month)) return sum;
-      return sum + transaction.amount;
-    }, 0),
-  );
 }
 
 export function initials(name: string) {
@@ -132,28 +93,3 @@ export function greeting(name: string, anchor = new Date()) {
   const first = name.trim().split(' ')[0] || 'there';
   return `${salutation}, ${first}`;
 }
-
-const guardedWallets = new Set<WalletType>(['cash', 'ewallet', 'savings']);
-
-export function requiresAvailableFunds(type: WalletType) {
-  return guardedWallets.has(type);
-}
-
-export function balanceAfterReversal(wallet: Wallet, transaction: Transaction | null) {
-  if (!transaction || transaction.walletId !== wallet.id) return wallet.balance;
-  const reversal = transaction.type === 'income' ? -transaction.amount : transaction.amount;
-  return roundMoney(wallet.balance + reversal);
-}
-
-export const COLOR_SWATCHES = [
-  '#4f46e5',
-  '#0284c7',
-  '#0f766e',
-  '#059669',
-  '#d97706',
-  '#ea580c',
-  '#e11d48',
-  '#7c3aed',
-  '#db2777',
-  '#334155',
-];

@@ -1,83 +1,105 @@
-export type WalletType = 'cash' | 'bank' | 'ewallet' | 'credit' | 'savings';
+// Kiểu dữ liệu khớp với DTO của PersonalFinanceAPI.
+// Lưu ý: enum được serialize thành số (Expense = 0, Income = 1).
 
-export type TransactionType = 'income' | 'expense';
+export const TX_TYPE = { EXPENSE: 0, INCOME: 1 } as const;
+export type TxType = (typeof TX_TYPE)[keyof typeof TX_TYPE];
 
-export type CategoryIcon =
-  | 'salary'
-  | 'freelance'
-  | 'investment'
-  | 'refund'
-  | 'housing'
-  | 'groceries'
-  | 'dining'
-  | 'transport'
-  | 'utilities'
-  | 'health'
-  | 'shopping'
-  | 'entertainment'
-  | 'subscriptions'
-  | 'travel'
-  | 'other';
+export interface PagedResult<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 
-export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'VND';
+export interface AuthResponse {
+  id: number;
+  fullName: string;
+  email: string;
+  token: string;
+}
+
+export interface UserProfile {
+  id: number;
+  fullName: string;
+  email: string;
+}
 
 export interface Wallet {
-  id: string;
+  id: number;
   name: string;
-  type: WalletType;
   balance: number;
-  institution: string;
-  color: string;
 }
 
 export interface Category {
-  id: string;
+  id: number;
   name: string;
-  type: TransactionType;
-  icon: CategoryIcon;
-  color: string;
+  type: TxType;
+  isSystem: boolean;
 }
 
 export interface Transaction {
-  id: string;
+  id: number;
   title: string;
   amount: number;
-  type: TransactionType;
-  categoryId: string;
-  walletId: string;
-  date: string;
-  note: string;
+  type: TxType;
+  categoryId: number;
+  walletId: number;
+  note: string | null;
+  createAt: string;
 }
 
-export interface Budget {
-  id: string;
-  categoryId: string;
-  limit: number;
+export interface TransactionInput {
+  title: string;
+  amount: number;
+  type: TxType;
+  categoryId: number;
+  walletId: number;
+  note: string | null;
 }
 
 export interface Transfer {
-  id: string;
-  fromWalletId: string;
-  toWalletId: string;
+  id: number;
+  fromWalletId: number;
+  toWalletId: number;
   amount: number;
-  date: string;
-  note: string;
+  createAt: string;
 }
 
-export interface Settings {
-  displayName: string;
-  email: string;
-  currency: CurrencyCode;
-  weekStartsOn: 'monday' | 'sunday';
-  emailAlerts: boolean;
-  budgetAlerts: boolean;
+export interface Budget {
+  id: number;
+  categoryId: number;
+  categoryName: string;
+  limitAmount: number;
+  month: number;
+  year: number;
+  spent: number;
+  remaining: number;
+  percentUsed: number;
+  isOverLimit: boolean;
 }
 
-export interface FinanceState {
-  wallets: Wallet[];
-  categories: Category[];
-  transactions: Transaction[];
-  budgets: Budget[];
-  transfers: Transfer[];
-  settings: Settings;
+export interface CategorySummary {
+  categoryId: number;
+  categoryName: string;
+  amount: number;
+}
+
+export interface DashboardData {
+  month: number;
+  year: number;
+  totalIncome: number;
+  totalExpense: number;
+  netAmount: number;
+  totalWalletBalance: number;
+  expenseByCategory: CategorySummary[];
+  incomeByCategory: CategorySummary[];
+}
+
+export interface AppNotification {
+  id: number;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
 }

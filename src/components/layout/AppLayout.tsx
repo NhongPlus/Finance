@@ -21,16 +21,20 @@ import {
   IconCategory,
   IconChartPie,
   IconLayoutDashboard,
+  IconLogout,
   IconReceipt,
   IconSettings,
   IconWallet,
 } from '@tabler/icons-react';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { notificationApi } from '../../api/services';
+import { useAuth } from '../../context/AuthContext';
 import { useFinance } from '../../context/FinanceContext';
-import { currentMonth, formatDate, formatMoney, initials, spentInCategory, todayISO, totalsForMonth } from '../../lib/finance';
+import { formatDate, greeting, initials } from '../../lib/finance';
+import { notifyError } from '../../lib/notify';
+import type { AppNotification } from '../../types';
 import { ErrorScreen } from './ErrorScreen';
-// import { LoadingState } from './LoadingState';
 
 const nav = [
   {
@@ -68,21 +72,56 @@ const titles: Record<string, string> = {
 export function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure();
   const location = useLocation();
-  const finance = useFinance();
-  const ready = finance.status === 'ready';
-  const month = currentMonth();
-  const totals = totalsForMonth(finance.transactions, month);
-  const saved = totals.income - totals.expense;
+  const { status: dataStatus } = useFinance();
+  const { user, logout } = useAuth();
+  const ready = dataStatus === 'ready';
+  const displayName = user?.fullName ?? 'Account';
 
-  const alerts = finance.budgets
-    .map((budget) => {
-      const category = finance.categories.find((item) => item.id === budget.categoryId);
-      const spent = spentInCategory(finance.transactions, budget.categoryId, month);
-      const ratio = budget.limit === 0 ? 0 : spent / budget.limit;
-      return { budget, category, spent, ratio };
-    })
-    .filter((item) => item.category && item.ratio >= 0.8)
-    .sort((a, b) => b.ratio - a.ratio);
+  const [unread, setUnread] = useState(0);
+  const [alerts, setAlerts] = useState<AppNotification[]>([]);
+  const [alertsLoading, setAlertsLoading] = useState(false);
+
+  const refreshUnread = useCallback(async () => {
+    try {
+      const result = await notificationApi.unreadCount();
+      setUnread(result.count);
+    } catch {
+      // Lỗi khi kiểm tra định kỳ không cần báo cho người dùng
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    void refreshUnread();
+    const timer = window.setInterval(() => void refreshUnread(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [ready, refreshUnread]);
+
+  // Mở chuông thì sinh cảnh báo ngân sách của tháng hiện tại rồi tải danh sách
+  const openAlerts = async (isOpen: boolean) => {
+    if (!isOpen) return;
+    setAlertsLoading(true);
+    try {
+      await notificationApi.generateBudget();
+      setAlerts(await notificationApi.list());
+    } catch (err) {
+      notifyError('Could not load alerts', err);
+    } finally {
+      setAlertsLoading(false);
+      void refreshUnread();
+    }
+  };
+
+  const markRead = async (item: AppNotification) => {
+    if (item.isRead) return;
+    try {
+      await notificationApi.markRead(item.id);
+      setAlerts((items) => items.map((a) => (a.id === item.id ? { ...a, isRead: true } : a)));
+      void refreshUnread();
+    } catch (err) {
+      notifyError('Could not update alert', err);
+    }
+  };
 
   useEffect(() => {
     const title = titles[location.pathname] ?? 'Meridian';
@@ -112,13 +151,13 @@ export function AppLayout() {
               <Text fw={700}>Meridian</Text>
             </Group>
             <Text size="sm" c="dimmed" visibleFrom="sm">
-              {formatDate(todayISO())}
+              {formatDate(new Date().toISOString())}
             </Text>
           </Group>
           <Group gap="sm" wrap="nowrap">
-            <Popover width={340} position="bottom-end" shadow="md" radius="lg">
+            <Popover width={340} position="bottom-end" shadow="md" radius="lg" onChange={openAlerts}>
               <Popover.Target>
-                <Indicator color="red" disabled={!ready || !finance.settings.budgetAlerts || alerts.length === 0} size={8} offset={6}>
+                <Indicator color="red" disabled={!ready || unread === 0} size={8} offset={6}>
                   <ActionIcon variant="subtle" color="gray" size="lg" aria-label="Open alerts">
                     <IconBell size={18} stroke={1.75} />
                   </ActionIcon>
@@ -129,33 +168,28 @@ export function AppLayout() {
                   Alerts
                 </Text>
                 <Text size="xs" c="dimmed" mb="sm">
-                  {formatDate(todayISO()).replace(/, \d{4}$/, '')} · {ready ? finance.settings.displayName : 'Workspace'}
+                  {unread} unread
                 </Text>
-                {!ready || !finance.settings.budgetAlerts ? (
+                {alertsLoading ? (
                   <Text size="sm" c="dimmed">
-                    Budget alerts are turned off. You can enable them in Settings.
+                    Loading…
                   </Text>
                 ) : alerts.length === 0 ? (
-                  <Text size="sm">No budget alerts. You are inside every limit this month.</Text>
+                  <Text size="sm">No alerts yet.</Text>
                 ) : (
                   <Stack gap="sm">
-                    {alerts.slice(0, 4).map((alert) => (
-                      <div key={alert.budget.id}>
-                        <Text size="sm" fw={600}>
-                          {alert.category?.name} is {alert.ratio >= 1 ? 'over budget' : 'nearly spent'}
+                    {alerts.slice(0, 6).map((item) => (
+                      <UnstyledButton key={item.id} onClick={() => void markRead(item)} style={{ opacity: item.isRead ? 0.6 : 1 }}>
+                        <Text size="sm" fw={item.isRead ? 500 : 650}>
+                          {item.title}
                         </Text>
                         <Text size="xs" c="dimmed">
-                          {formatMoney(alert.spent, finance.settings.currency)} of {formatMoney(alert.budget.limit, finance.settings.currency)}
+                          {item.message}
                         </Text>
-                      </div>
+                      </UnstyledButton>
                     ))}
                   </Stack>
                 )}
-                {ready && saved > 0 ? (
-                  <Text size="sm" mt="sm" c="teal.8">
-                    {formatMoney(saved, finance.settings.currency)} kept from this month&apos;s income.
-                  </Text>
-                ) : null}
               </Popover.Dropdown>
             </Popover>
             <Menu position="bottom-end" radius="md">
@@ -163,13 +197,13 @@ export function AppLayout() {
                 <UnstyledButton aria-label="Account menu">
                   <Group gap="sm" wrap="nowrap">
                     <Avatar color="indigo" radius="xl">
-                      {ready ? initials(finance.settings.displayName) : 'M'}
+                      {user ? initials(user.fullName) : 'M'}
                     </Avatar>
                     <Box visibleFrom="md">
-                      {ready ? (
+                      {user ? (
                         <>
                           <Text size="sm" fw={650} lh={1.2}>
-                            {finance.settings.displayName}
+                            {displayName}
                           </Text>
                           <Text size="xs" c="dimmed">
                             Personal workspace
@@ -185,6 +219,9 @@ export function AppLayout() {
               <Menu.Dropdown>
                 <Menu.Item component={Link} to="/settings">
                   Settings
+                </Menu.Item>
+                <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={logout}>
+                  Sign out
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -231,14 +268,14 @@ export function AppLayout() {
         <AppShell.Section mt="md">
           <UnstyledButton component={Link} to="/settings" className="user-chip">
             <Avatar color="indigo" radius="xl" size="sm">
-              {ready ? initials(finance.settings.displayName) : 'M'}
+              {user ? initials(user.fullName) : 'M'}
             </Avatar>
             <div>
               <Text size="sm" fw={650} lh={1.2}>
-                {ready ? finance.settings.displayName : 'Loading…'}
+                {user ? displayName : 'Loading…'}
               </Text>
               <Text size="xs" c="dimmed" lineClamp={1}>
-                {ready ? finance.settings.email : 'Preparing workspace'}
+                {user?.email ?? 'Preparing workspace'}
               </Text>
             </div>
           </UnstyledButton>
@@ -247,9 +284,13 @@ export function AppLayout() {
 
       <AppShell.Main>
         <Box maw={1180} mx="auto">
-          {/* {finance.status === 'loading' ? <LoadingState /> : null} */}
-          {finance.status === 'error' ? <ErrorScreen /> : null}
-          {finance.status === 'ready' ? <Outlet /> : null}
+          {dataStatus === 'error' ? <ErrorScreen /> : null}
+          {ready ? <Outlet /> : null}
+          {dataStatus === 'loading' ? (
+            <Text size="sm" c="dimmed" ta="center" mt="xl">
+              {greeting(displayName)} — loading your workspace…
+            </Text>
+          ) : null}
         </Box>
       </AppShell.Main>
     </AppShell>
