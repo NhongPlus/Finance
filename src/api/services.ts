@@ -23,6 +23,16 @@ export const authApi = {
   me: () => apiRequest<UserProfile>('/Auth/me'),
 };
 
+export const accountApi = {
+  updateProfile: (fullName: string) =>
+    apiRequest<UserProfile>('/users/profile', { method: 'PUT', body: { fullName } }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiRequest<void>('/users/password', {
+      method: 'PUT',
+      body: { currentPassword, newPassword },
+    }),
+};
+
 export const walletApi = {
   list: () => apiRequest<Wallet[]>('/Wallet/all'),
   // Backend nhận Balance dạng chuỗi số nguyên (VND không có phần thập phân)

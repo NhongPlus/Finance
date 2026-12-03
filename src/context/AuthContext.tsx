@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { notifications } from '@mantine/notifications';
-import { authApi } from '../api/services';
+import { accountApi, authApi } from '../api/services';
 import { ApiError, AUTH_EXPIRED_EVENT, getToken, setToken } from '../api/client';
 import type { AuthResponse, UserProfile } from '../types';
 
@@ -11,6 +11,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
+  updateProfile: (fullName: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -74,9 +75,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [saveSession],
   );
 
+  const updateProfile = useCallback(async (fullName: string) => {
+    setUser(await accountApi.updateProfile(fullName));
+  }, []);
+
   const value = useMemo(
-    () => ({ status, user, login, register, logout }),
-    [status, user, login, register, logout],
+    () => ({ status, user, login, register, updateProfile, logout }),
+    [status, user, login, register, updateProfile, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
